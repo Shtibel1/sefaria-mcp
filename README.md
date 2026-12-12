@@ -48,6 +48,17 @@ Part of a small family of Israeli MCP servers: [knesset-mcp](https://github.com/
 | `sefaria://book/{title}` | A book's metadata and structure (same as `get_book_info`) |
 | `sefaria://topic/{slug}` | A topic page (same as `get_topic`) |
 
+### Prompts
+
+Ready-made study workflows (MCP prompts) that chain the tools. Clients such as Claude Desktop show them as slash commands; arguments autocomplete.
+
+| Prompt | Arguments | What it sets up |
+| --- | --- | --- |
+| `study_passage` | `ref`, `focus` (overview, plain-meaning, commentaries, halakha, hebrew-language), `answer_language` | Read the passage, check what links to it, then explain it from the chosen angle with cited sources |
+| `daily_learning` | `cycle` (Daf Yomi, Parashat Hashavua, Daily Rambam, Halakhah Yomit, 929, ...), `date`, `location` | Fetches the calendar **when the prompt is requested**, so the message already holds that day's portion, its Sefaria reference and the parasha's aliyot. Partial and Hebrew cycle names match (`rambam`, `דף יומי`) |
+| `explore_topic` | `topic`, `sources` | Find the topic, read its key sources and give a sourced overview from Tanakh to later authorities |
+| `word_study` | `word` | Lexicon entries, the root, and characteristic uses in Tanakh and rabbinic texts |
+
 Every tool returns human-readable JSON text and `structuredContent`. Bad input (unknown book, chapter out of range, unknown category or topic, malformed date) produces an MCP `isError` result with a clear message instead of crashing the session, and arguments are validated with zod before any request is made.
 
 ## Quick start
@@ -95,7 +106,7 @@ Then ask your agent things like:
 ```bash
 npx -y github:Shtibel1/sefaria-mcp --http --port 3000
 # → sefaria-mcp listening on http://127.0.0.1:3000/mcp
-curl http://127.0.0.1:3000/healthz   # {"status":"ok","name":"sefaria-mcp","version":"0.1.0"}
+curl http://127.0.0.1:3000/healthz   # {"status":"ok","name":"sefaria-mcp","version":"0.2.0"}
 ```
 
 ```json
@@ -217,6 +228,7 @@ src/
   lib/text.ts      HTML / footnote stripping, entity decoding, nested text flattening
   lib/cache.ts     promise-based TTL cache with in-flight de-duplication
   server.ts        MCP tools, resources and resource templates (zod schemas)
+  prompts.ts       MCP prompts (study workflows) with argument completion
   http.ts          stateless Streamable HTTP transport (node:http, no framework)
   cli.ts           entry: stdio by default, --http for hosted mode
   version.ts       single source of the version
@@ -225,7 +237,7 @@ scripts/
 test/
   scenarios.mjs    the live calls whose responses are recorded (shared by the recorder and the tests)
   fixtures/        real Sefaria API responses recorded on 2026-12-11
-  *.test.ts        59 vitest tests; fetch replays the fixtures, so CI never hits the network
+  *.test.ts        71 vitest tests; fetch replays the fixtures, so CI never hits the network
 ```
 
 ## Development
@@ -247,6 +259,7 @@ This is an unofficial client with no affiliation with Sefaria. All content comes
 - [ ] Publish to npm so `npx sefaria-mcp` works without the GitHub shorthand
 - [ ] Source sheets (`/api/sheets`) and user-curated collections
 - [ ] Hebrew text normalisation helpers (strip niqqud/teamim for matching, gematria for chapter numbers)
+- [x] MCP prompts for passage study, the daily learning cycles, topics and word studies, with argument completion (v0.2.0)
 - [x] Texts, versions, search, connections, topics, lexicon and calendar with Streamable HTTP and Docker (v0.1.0)
 
 ## Contributing

@@ -1,6 +1,6 @@
 {
   "name": "sefaria-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server for the Sefaria library of Jewish texts: Tanakh, Talmud, Mishnah, Midrash and thousands of commentaries in Hebrew and English, with full-text search, cross-references, topics, lexicon and the daily learning calendar",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

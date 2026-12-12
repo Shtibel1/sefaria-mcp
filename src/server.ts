@@ -1,6 +1,7 @@
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { SefariaClient, type SefariaClientOptions } from "./lib/sefaria.js";
+import { registerPrompts } from "./prompts.js";
 import { VERSION } from "./version.js";
 
 const json = (value: unknown) => ({
@@ -240,6 +241,8 @@ export function createServer(options: SefariaClientOptions | SefariaClient = {})
     { title: "Today's learning calendar", description: "Parasha, Daf Yomi and the other daily learning cycles for today in Israel (same as get_calendar).", mimeType: "application/json" },
     async (uri) => resource(uri, await sefaria.getCalendar({})),
   );
+
+  registerPrompts(server, sefaria);
 
   return server;
 }
