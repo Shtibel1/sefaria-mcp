@@ -46,6 +46,13 @@ const tidy = (v: unknown): string | null => (typeof v === "string" && v.trim() ?
 
 export type Lang = "he" | "en";
 
+export type SheetItem =
+  | { kind: "ref"; ref: string; he_ref: string | null; he: string | null; en: string | null }
+  | { kind: "bilingual_text"; he: string | null; en: string | null }
+  | { kind: "text"; text: string }
+  | { kind: "comment"; text: string }
+  | { kind: "media"; url: string; caption: string | null };
+
 export interface TextVersion {
   language: Lang;
   version_title: string;
@@ -497,6 +504,207 @@ export class SefariaClient {
       total_entries: r.length,
       entries,
       note: r.length === 0 ? "No lexicon entry found. Try the unvocalised form, a root or the singular." : undefined,
+    };
+  }
+
+  async searchSheets(args: { query: string; size?: number; offset?: number }) {
+    const size = args.size ?? 10;
+    const offset = args.offset ?? 0;
+    const body = {
+      query: args.query,
+      type: "sheet",
+      size,
+      from: offset,
+      field: "content",
+      slop: 0,
+      filters: [],
+      filter_fields: [],
+      source_proj: true,
+    };
+    const r = await this.post("/search-wrapper", body);
+    const total = typeof r.hits?.total === "number" ? r.hits.total : (r.hits?.total?.value ?? 0);
+    const hits = ((r.hits?.hits ?? []) as Json[]).map((h) => {
+      const s = h._source ?? {};
+      const id = Number(s.sheetId ?? h._id);
+      const hi: string | undefined = h.highlight?.content?.[0];
+      const snippet = hi
+        ? clip(highlightToMarkdown(hi), 350)
+        : s.content
+          ? clip(stripHtml(String(s.content)), 350)
+          : null;
+      return {
+        id: Number.isFinite(id) ? id : null,
+        title: stripHtml(String(s.title ?? "")),
+        author: tidy(s.owner_name),
+        summary: s.summary ? clip(stripHtml(String(s.summary)), 300) : null,
+        views: typeof s.views === "number" ? s.views : null,
+        topics: ((s.topic_slugs ?? []) as string[]).filter(Boolean).slice(0, 10),
+        collections: ((s.collections ?? []) as Json[])
+          .map((c) => tidy(c?.name ?? c?.slug))
+          .filter((x): x is string => Boolean(x)),
+        date_published: s.datePublished ?? null,
+        url: Number.isFinite(id) ? `https://www.sefaria.org/sheets/${id}` : null,
+        snippet,
+      };
+    });
+    return {
+      query: args.query,
+      total,
+      offset,
+      returned: hits.length,
+      has_more: offset + hits.length < total,
+      hits,
+      tip: "Pass a sheet id to get_sheet to read its full sources, commentary and included references.",
+      attribution: ATTRIBUTION,
+    };
+  }
+
+  /** Public community-curated source sheets linked to a reference. Shares the cached /related response. */
+  async getRelatedSheets(args: { ref: string; limit?: number; offset?: number; sort?: "relevance" | "views" }) {
+    const limit = args.limit ?? 10;
+    const offset = args.offset ?? 0;
+    const sort = args.sort ?? "relevance";
+    const r = await this.get(`/related/${refPath(args.ref)}`);
+    const sheets = ((r.sheets ?? []) as Json[]).filter((s) => s.public !== false && s.status !== "unlisted");
+    const ordered = [...sheets].sort((a, b) =>
+      sort === "views" ? (b.views ?? 0) - (a.views ?? 0) : (b.combined_score ?? 0) - (a.combined_score ?? 0),
+    );
+    const page = ordered.slice(offset, offset + limit).map((s) => {
+      const id = Number(s.id);
+      const seenTopics = new Set<string>();
+      const topics: { slug: string; en: string | null; he: string | null }[] = [];
+      for (const t of (s.topics ?? []) as Json[]) {
+        if (!t?.slug || seenTopics.has(t.slug)) continue;
+        seenTopics.add(t.slug);
+        topics.push({ slug: t.slug, en: tidy(t.en), he: tidy(t.he) });
+        if (topics.length >= 10) break;
+      }
+      return {
+        id: Number.isFinite(id) ? id : null,
+        title: stripHtml(String(s.title ?? "")),
+        author: tidy(s.ownerName),
+        summary: s.summary ? clip(stripHtml(String(s.summary)), 300) : null,
+        views: typeof s.views === "number" ? s.views : null,
+        language: s.options?.language ?? null,
+        topics,
+        date_created: s.dateCreated ?? null,
+        url: Number.isFinite(id) ? `https://www.sefaria.org/sheets/${id}` : null,
+      };
+    });
+    return {
+      ref: args.ref,
+      sort,
+      total: ordered.length,
+      offset,
+      returned: page.length,
+      has_more: offset + page.length < ordered.length,
+      sheets: page,
+      tip: "Pass a sheet id to get_sheet to read its sources, commentary and references.",
+      attribution: ATTRIBUTION,
+    };
+  }
+
+  /** Read a Sefaria source sheet by its numeric ID. */
+  async getSheet(args: { id: number; max_chars?: number; max_sources?: number }) {
+    if (!Number.isInteger(args.id) || args.id <= 0) {
+      throw new SefariaApiError(`Invalid sheet id '${args.id}'. Expected a positive integer.`, 400);
+    }
+    const maxChars = args.max_chars ?? 8000;
+    const maxSources = args.max_sources ?? 30;
+    const r = await this.get(`/sheets/${args.id}`);
+    if (!r || typeof r.error === "string" || !r.id) {
+      throw new SefariaApiError(typeof r?.error === "string" ? r.error : `No source sheet with id ${args.id}.`, 404);
+    }
+    const rawSources = (Array.isArray(r.sources) ? r.sources : []) as Json[];
+    const normalized: SheetItem[] = [];
+    for (const s of rawSources) {
+      if (s.ref) {
+        const he = s.text?.he ? stripHtml(flattenText(s.text.he).join(" ")) : null;
+        const en = s.text?.en ? stripHtml(flattenText(s.text.en).join(" ")) : null;
+        normalized.push({ kind: "ref", ref: String(s.ref), he_ref: tidy(s.heRef), he: he || null, en: en || null });
+      } else if (s.outsideBiText) {
+        const he = s.outsideBiText.he ? stripHtml(String(s.outsideBiText.he)) : null;
+        const en = s.outsideBiText.en ? stripHtml(String(s.outsideBiText.en)) : null;
+        if (he || en) normalized.push({ kind: "bilingual_text", he: he || null, en: en || null });
+      } else if (s.outsideText) {
+        const text = stripHtml(String(s.outsideText));
+        if (text) normalized.push({ kind: "text", text });
+      } else if (s.comment) {
+        const text = stripHtml(String(s.comment));
+        if (text) normalized.push({ kind: "comment", text });
+      } else if (s.media) {
+        const caption = s.caption?.en || s.caption?.he ? stripHtml(String(s.caption.en ?? s.caption.he)) : null;
+        normalized.push({ kind: "media", url: String(s.media), caption: caption || null });
+      }
+    }
+
+    const sources: SheetItem[] = [];
+    let used = 0;
+    let truncated = false;
+    for (const item of normalized) {
+      if (sources.length >= maxSources || used >= maxChars) {
+        truncated = true;
+        break;
+      }
+      const room = () => Math.max(0, maxChars - used);
+      const take = (str: string | null): string | null => {
+        if (!str) return null;
+        const r0 = room();
+        if (r0 <= 0) {
+          truncated = true;
+          return null;
+        }
+        const clipped = clip(str, r0);
+        if (clipped.length < str.length) truncated = true;
+        used += clipped.length;
+        return clipped;
+      };
+      if (item.kind === "ref") {
+        const he = take(item.he);
+        const en = take(item.en);
+        sources.push({ kind: "ref", ref: item.ref, he_ref: item.he_ref, he, en });
+      } else if (item.kind === "bilingual_text") {
+        const he = take(item.he);
+        const en = take(item.en);
+        if (he || en) sources.push({ kind: "bilingual_text", he, en });
+      } else if (item.kind === "text" || item.kind === "comment") {
+        const text = take(item.text);
+        if (text) sources.push({ kind: item.kind, text });
+      } else {
+        sources.push(item);
+      }
+    }
+
+    const seenTopics = new Set<string>();
+    const topics: { slug: string; en: string | null; he: string | null }[] = [];
+    for (const t of (r.topics ?? []) as Json[]) {
+      if (!t?.slug || seenTopics.has(t.slug)) continue;
+      seenTopics.add(t.slug);
+      topics.push({ slug: t.slug, en: tidy(t.en), he: tidy(t.he) });
+      if (topics.length >= 15) break;
+    }
+
+    const id = Number(r.id);
+    return {
+      id,
+      title: stripHtml(String(r.title ?? "")),
+      summary: r.summary ? clip(stripHtml(String(r.summary)), 500) : null,
+      status: r.status ?? null,
+      language: r.sheetLanguage ?? r.options?.language ?? null,
+      views: typeof r.views === "number" ? r.views : null,
+      date_created: r.dateCreated ?? null,
+      date_modified: r.dateModified ?? null,
+      topics,
+      collections: ((r.collections ?? []) as Json[])
+        .map((c) => ({ name: tidy(c?.name), slug: tidy(c?.slug) }))
+        .filter((c) => c.name || c.slug),
+      included_refs: ((r.includedRefs ?? []) as string[]).slice(0, 50),
+      total_sources: normalized.length,
+      returned_sources: sources.length,
+      truncated,
+      sources,
+      url: `https://www.sefaria.org/sheets/${id}`,
+      attribution: ATTRIBUTION,
     };
   }
 }

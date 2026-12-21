@@ -31,6 +31,10 @@ export const SCENARIOS = {
     { name: "topic-missing", run: (c) => c.getTopic("nope-zzz").catch((e) => ({ error: e.message })) },
     { name: "word", run: (c) => c.lookupWord("שלום", 3) },
     { name: "word-none", run: (c) => c.lookupWord("זזזזקקק") },
+    { name: "sheets-search", run: (c) => c.searchSheets({ query: "tikkun olam", size: 3 }) },
+    { name: "sheets-related", run: (c) => c.getRelatedSheets({ ref: "Pirkei Avot 1:14", limit: 3 }) },
+    { name: "sheet-get", run: (c) => c.getSheet({ id: 434545, max_chars: 1500, max_sources: 8 }) },
+    { name: "sheet-missing", run: (c) => c.getSheet({ id: 999999999 }).catch((e) => ({ error: e.message })) },
   ],
 };
 

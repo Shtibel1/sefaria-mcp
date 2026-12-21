@@ -207,6 +207,53 @@ export function createServer(options: SefariaClientOptions | SefariaClient = {})
     safe((a: { word: string; limit?: number }) => sefaria.lookupWord(a.word, a.limit)),
   );
 
+
+  server.registerTool(
+    "search_sheets",
+    {
+      title: "Search source sheets",
+      description:
+        "Full-text search across Sefaria's community-curated source sheets (study guides, parasha sheets, essays and thematic source collections). Returns sheet id, title, author, views, topics and a highlighted snippet.",
+      inputSchema: {
+        query: z.string().trim().min(1).max(200).describe("Search words or phrase in English or Hebrew, e.g. 'tikkun olam' or 'אהבת חינם'"),
+        size: limit(10, 30).describe("Results per page (default 10, max 30)"),
+        offset,
+      },
+    },
+    safe((a: { query: string; size?: number; offset?: number }) => sefaria.searchSheets(a)),
+  );
+
+  server.registerTool(
+    "get_related_sheets",
+    {
+      title: "Get related source sheets",
+      description:
+        "List public Sefaria source sheets linked to a reference, sorted by relevance or view count. Use get_sheet with a returned id to read a sheet's full contents.",
+      inputSchema: {
+        ref,
+        sort: z.enum(["relevance", "views"]).optional().describe("Sort order: 'relevance' (default) or 'views'"),
+        limit: limit(10, 50),
+        offset,
+      },
+    },
+    safe((a: { ref: string; sort?: "relevance" | "views"; limit?: number; offset?: number }) => sefaria.getRelatedSheets(a)),
+  );
+
+  server.registerTool(
+    "get_sheet",
+    {
+      title: "Get source sheet",
+      description:
+        "Read a Sefaria source sheet by its numeric ID: title, summary, topics, collections, included references, and cleaned source items (cited texts, bilingual excerpts, essays, comments and media links).",
+      inputSchema: {
+        id: z.number().int().positive().describe("Numeric Sefaria sheet ID, e.g. 434545"),
+        max_chars: z.number().int().min(200).max(40_000).optional().describe("Character cap across returned source items (default 8000)"),
+        max_sources: z.number().int().min(1).max(100).optional().describe("Maximum number of source items to return (default 30)"),
+      },
+    },
+    safe((a: { id: number; max_chars?: number; max_sources?: number }) => sefaria.getSheet(a)),
+  );
+
   server.registerResource(
     "text",
     new ResourceTemplate("sefaria://text/{ref}", { list: undefined }),
@@ -226,6 +273,14 @@ export function createServer(options: SefariaClientOptions | SefariaClient = {})
     new ResourceTemplate("sefaria://topic/{slug}", { list: undefined }),
     { title: "Topic", description: "A topic page by slug (same as get_topic).", mimeType: "application/json" },
     async (uri, { slug }) => resource(uri, await sefaria.getTopic(idParam(slug))),
+  );
+
+
+  server.registerResource(
+    "sheet",
+    new ResourceTemplate("sefaria://sheet/{id}", { list: undefined }),
+    { title: "Source sheet", description: "A Sefaria source sheet by numeric ID (same as get_sheet).", mimeType: "application/json" },
+    async (uri, { id }) => resource(uri, await sefaria.getSheet({ id: Number(idParam(id)) })),
   );
 
   server.registerResource(

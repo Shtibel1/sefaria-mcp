@@ -18,14 +18,14 @@ const call = async (client: Client, name: string, args: Record<string, unknown>)
 };
 
 describe("MCP server", () => {
-  it("registers the twelve tools and the resources", async () => {
+  it("registers the fifteen tools and the resources", async () => {
     const client = await connect();
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
-      ["browse_library", "find_topics", "get_book_info", "get_calendar", "get_connection_summary", "get_connections", "get_text", "get_topic", "list_text_versions", "lookup_word", "resolve_reference", "search_texts"].sort(),
+      ["browse_library", "find_topics", "get_book_info", "get_calendar", "get_connection_summary", "get_connections", "get_related_sheets", "get_sheet", "get_text", "get_topic", "list_text_versions", "lookup_word", "resolve_reference", "search_sheets", "search_texts"].sort(),
     );
     const templates = (await client.listResourceTemplates()).resourceTemplates.map((t) => t.uriTemplate).sort();
-    expect(templates).toEqual(["sefaria://book/{title}", "sefaria://text/{ref}", "sefaria://topic/{slug}"]);
+    expect(templates).toEqual(["sefaria://book/{title}", "sefaria://sheet/{id}", "sefaria://text/{ref}", "sefaria://topic/{slug}"]);
     const resources = (await client.listResources()).resources.map((r) => r.uri).sort();
     expect(resources).toEqual(["sefaria://calendar/today", "sefaria://library"]);
   });
@@ -85,5 +85,27 @@ describe("MCP server", () => {
     expect(JSON.parse((text.contents[0] as { text: string }).text).ref).toBe("Genesis 1:1-3");
     const today = await client.readResource({ uri: "sefaria://calendar/today" });
     expect(JSON.parse((today.contents[0] as { text: string }).text).date).toBe("2026-12-11");
+  });
+
+  it("serves the source sheet tools and resource template", async () => {
+    const client = await connect();
+    const search = await call(client, "search_sheets", { query: "tikkun olam", size: 3 });
+    expect(search.isError).toBeUndefined();
+    expect(search.structuredContent.hits).toHaveLength(3);
+
+    const related = await call(client, "get_related_sheets", { ref: "Pirkei Avot 1:14", limit: 3 });
+    expect(related.isError).toBeUndefined();
+    expect(related.structuredContent.sheets[0].id).toBe(434545);
+
+    const sheet = await call(client, "get_sheet", { id: 434545, max_chars: 1500, max_sources: 8 });
+    expect(sheet.isError).toBeUndefined();
+    expect(sheet.structuredContent.title).toBe("Personally Connecting to Ashamnu");
+
+    const missing = await call(client, "get_sheet", { id: 999999999 });
+    expect(missing.isError).toBe(true);
+    expect(missing.content[0].text).toMatch(/999999999/);
+
+    const res = await client.readResource({ uri: "sefaria://sheet/434545" });
+    expect(JSON.parse((res.contents[0] as { text: string }).text).id).toBe(434545);
   });
 });

@@ -44,6 +44,9 @@ function trim(pathname, data) {
   }
   if (pathname.includes("/api/texts/versions/") && Array.isArray(data)) return data.slice(0, 12);
   if (pathname.includes("/api/words/") && Array.isArray(data)) return data.slice(0, 6);
+  if (pathname.includes("/api/sheets/") && data && typeof data === "object" && Array.isArray(data.sources)) {
+    return { ...data, sources: data.sources.slice(0, 25) };
+  }
   return data;
 }
 

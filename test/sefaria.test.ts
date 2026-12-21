@@ -212,6 +212,85 @@ describe("lookupWord", () => {
   });
 });
 
+
+describe("source sheets", () => {
+  it("searches source sheets with highlighted snippets", async () => {
+    const r = await client().c.searchSheets({ query: "tikkun olam", size: 3 });
+    expect(r.total).toBeGreaterThan(100);
+    expect(r.returned).toBe(3);
+    expect(r.has_more).toBe(true);
+    expect(r.hits[0].id).toBeTypeOf("number");
+    expect(r.hits[0].title.length).toBeGreaterThan(0);
+    expect(r.hits[0].url).toBe(`https://www.sefaria.org/sheets/${r.hits[0].id}`);
+    expect(r.hits[0].snippet).toMatch(/\*\*[^*]+\*\*/);
+  });
+
+  it("lists related public source sheets for a reference and supports sorting by views", async () => {
+    const byRel = await client().c.getRelatedSheets({ ref: "Pirkei Avot 1:14", limit: 3 });
+    expect(byRel.total).toBe(3);
+    expect(byRel.sheets).toHaveLength(3);
+    expect(byRel.sheets[0].id).toBe(434545);
+    expect(byRel.sheets[0].title).toBe("Personally Connecting to Ashamnu");
+    // Topics are deduplicated by slug
+    const slugs = byRel.sheets[0].topics.map((t) => t.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+
+    const byViews = await client().c.getRelatedSheets({ ref: "Pirkei Avot 1:14", limit: 3, sort: "views" });
+    expect(byViews.sort).toBe("views");
+    for (let i = 1; i < byViews.sheets.length; i++) {
+      expect(byViews.sheets[i - 1].views ?? 0).toBeGreaterThanOrEqual(byViews.sheets[i].views ?? 0);
+    }
+  });
+
+  it("reads a source sheet with cleaned HTML, normalized item kinds and clipping", async () => {
+    const r = await client().c.getSheet({ id: 434545, max_chars: 1500, max_sources: 8 });
+    expect(r.id).toBe(434545);
+    expect(r.title).toBe("Personally Connecting to Ashamnu");
+    expect(r.url).toBe("https://www.sefaria.org/sheets/434545");
+    expect(r.included_refs).toContain("Pirkei Avot 1:14");
+    expect(r.total_sources).toBeGreaterThan(r.returned_sources);
+    expect(r.truncated).toBe(true);
+    expect(r.sources.some((s) => s.kind === "text")).toBe(true);
+    expect(r.sources.some((s) => s.kind === "ref")).toBe(true);
+    for (const s of r.sources) {
+      if (s.kind === "text") expect(s.text).not.toMatch(/<p>|<br>/i);
+      if (s.kind === "ref" && s.en) expect(s.en).not.toMatch(/<p>|<br>/i);
+    }
+  });
+
+  it("handles missing sheets (HTTP 200 error JSON) and rejects invalid IDs", async () => {
+    await expect(client().c.getSheet({ id: 999999999 })).rejects.toMatchObject({ status: 404 });
+    await expect(client().c.getSheet({ id: 0 })).rejects.toMatchObject({ status: 400 });
+    await expect(client().c.getSheet({ id: -5 })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("normalizes bilingual_text, comment and media items in a sheet", async () => {
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          id: 77,
+          title: " <b>Mixed</b> Sheet ",
+          status: "public",
+          sources: [
+            { outsideBiText: { he: "<p>שלום</p>", en: "<p>Peace</p>" } },
+            { comment: "<p>A note</p>" },
+            { media: "https://example.org/img.png", caption: { en: "<i>Cap</i>" } },
+          ],
+        }),
+        { status: 200 },
+      )) as typeof fetch;
+    const c = new SefariaClient({ fetch: mockFetch });
+    const r = await c.getSheet({ id: 77 });
+    expect(r.title).toBe("Mixed Sheet");
+    expect(r.truncated).toBe(false);
+    expect(r.sources).toEqual([
+      { kind: "bilingual_text", he: "שלום", en: "Peace" },
+      { kind: "comment", text: "A note" },
+      { kind: "media", url: "https://example.org/img.png", caption: "Cap" },
+    ]);
+  });
+});
+
 describe("transport", () => {
   const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   it("retries 5xx responses and then succeeds", async () => {
