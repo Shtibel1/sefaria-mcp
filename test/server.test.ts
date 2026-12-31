@@ -18,14 +18,14 @@ const call = async (client: Client, name: string, args: Record<string, unknown>)
 };
 
 describe("MCP server", () => {
-  it("registers the fifteen tools and the resources", async () => {
+  it("registers the sixteen tools and the resources", async () => {
     const client = await connect();
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
-      ["browse_library", "find_topics", "get_book_info", "get_calendar", "get_connection_summary", "get_connections", "get_related_sheets", "get_sheet", "get_text", "get_topic", "list_text_versions", "lookup_word", "resolve_reference", "search_sheets", "search_texts"].sort(),
+      ["browse_library", "find_topics", "get_book_info", "get_calendar", "get_connection_summary", "get_connections", "get_manuscripts", "get_related_sheets", "get_sheet", "get_text", "get_topic", "list_text_versions", "lookup_word", "resolve_reference", "search_sheets", "search_texts"].sort(),
     );
     const templates = (await client.listResourceTemplates()).resourceTemplates.map((t) => t.uriTemplate).sort();
-    expect(templates).toEqual(["sefaria://book/{title}", "sefaria://sheet/{id}", "sefaria://text/{ref}", "sefaria://topic/{slug}"]);
+    expect(templates).toEqual(["sefaria://book/{title}", "sefaria://manuscripts/{ref}", "sefaria://sheet/{id}", "sefaria://text/{ref}", "sefaria://topic/{slug}"]);
     const resources = (await client.listResources()).resources.map((r) => r.uri).sort();
     expect(resources).toEqual(["sefaria://calendar/today", "sefaria://library"]);
   });
@@ -107,5 +107,17 @@ describe("MCP server", () => {
 
     const res = await client.readResource({ uri: "sefaria://sheet/434545" });
     expect(JSON.parse((res.contents[0] as { text: string }).text).id).toBe(434545);
+  });
+  it("serves manuscript pages as a tool and a resource", async () => {
+    const client = await connect();
+    const r = await call(client, "get_manuscripts", { ref: "Pirkei Avot 1", manuscript: "Munich" });
+    expect(r.isError).toBeUndefined();
+    expect(r.structuredContent.pages).toHaveLength(1);
+    const res = await client.readResource({ uri: `sefaria://manuscripts/${encodeURIComponent("Pirkei Avot 1")}` });
+    expect(JSON.parse((res.contents[0] as { text: string }).text).pages).toHaveLength(3);
+    const bad = await call(client, "get_manuscripts", { ref: "zzz nonsense" });
+    expect(bad.isError).toBe(true);
+    const invalid = await client.callTool({ name: "get_manuscripts", arguments: { ref: "Genesis 1:1", limit: 500 } }).catch((e) => e);
+    expect(invalid instanceof Error || (invalid as { isError?: boolean }).isError).toBeTruthy();
   });
 });

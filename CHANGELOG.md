@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-12-31
+
+- `get_manuscripts` and resource template `sefaria://manuscripts/{ref}`: digitized manuscript pages and early printed editions for a reference from `/manuscripts/{ref}`, with bilingual manuscript metadata, source attribution, image and thumbnail links, and the passages covered by each page.
+- Filter pages by English or Hebrew manuscript name and page through results; resolves lowercase references through Sefaria's name service and turns HTTP 200 error responses into clear errors.
+- `Manuscript` and `ManuscriptPage` types exported from the library entrypoint.
+- 85 tests (8 new), all on recorded fixtures.
+
 ## 0.3.0 — 2026-12-21
 
 - Source sheets support:

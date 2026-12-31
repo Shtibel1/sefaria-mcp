@@ -19,6 +19,30 @@
   "file": "links-Pirkei_20Avot_201_14-a1d7252688.json",
   "status": 200
  },
+ "GET /api/manuscripts/Mishneh%20Torah%2C%20Foundations%20of%20the%20Torah%201:1": {
+  "file": "manuscripts-Mishneh_20Torah_2C_20Foundations_20of_20the_20Torah_201_1-052e511a25.json",
+  "status": 200
+ },
+ "GET /api/manuscripts/Pirkei%20Avot%201": {
+  "file": "manuscripts-Pirkei_20Avot_201-4dc922368c.json",
+  "status": 200
+ },
+ "GET /api/manuscripts/pirkei%20avot%201:14": {
+  "file": "manuscripts-pirkei_20avot_201_14-2857d52538.json",
+  "status": 200
+ },
+ "GET /api/manuscripts/Pirkei%20Avot%201:14": {
+  "file": "manuscripts-Pirkei_20Avot_201_14-e0632d49d5.json",
+  "status": 200
+ },
+ "GET /api/manuscripts/Shabbat%2021b": {
+  "file": "manuscripts-Shabbat_2021b-f2cc6a8dbb.json",
+  "status": 200
+ },
+ "GET /api/manuscripts/zzz%20nonsense": {
+  "file": "manuscripts-zzz_20nonsense-30deb1e590.json",
+  "status": 200
+ },
  "GET /api/name/bava%20metzia%2059b?limit=8": {
   "file": "name-bava_20metzia_2059b-911e697da4.json",
   "status": 200
@@ -31,6 +55,14 @@
   "file": "name-moses-fb6e911ad3.json",
   "status": 200
  },
+ "GET /api/name/pirkei%20avot%201%3A14?limit=1": {
+  "file": "name-pirkei_20avot_201_3A14-e29ee39c70.json",
+  "status": 200
+ },
+ "GET /api/name/Pirkei%20Avot%201%3A14?limit=1": {
+  "file": "name-Pirkei_20Avot_201_3A14-3c0e1e1b76.json",
+  "status": 200
+ },
  "GET /api/name/Rashi%20on%20Genesis%201%3A1?limit=8": {
   "file": "name-Rashi_20on_20Genesis_201_3A1-b58fac075e.json",
   "status": 200
@@ -41,6 +73,14 @@
  },
  "GET /api/name/Shabat?limit=8": {
   "file": "name-Shabat-4876f2927a.json",
+  "status": 200
+ },
+ "GET /api/name/zzz%20nonsense?limit=1": {
+  "file": "name-zzz_20nonsense-059358ebf8.json",
+  "status": 200
+ },
+ "GET /api/name/Zzz%20Nonsense?limit=1": {
+  "file": "name-Zzz_20Nonsense-f8777c0347.json",
   "status": 200
  },
  "GET /api/related/Pirkei%20Avot%201:14": {

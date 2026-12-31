@@ -53,6 +53,27 @@ export type SheetItem =
   | { kind: "comment"; text: string }
   | { kind: "media"; url: string; caption: string | null };
 
+export interface Manuscript {
+  slug: string;
+  title: string;
+  he_title: string | null;
+  description: string | null;
+  he_description: string | null;
+  source_url: string | null;
+  page_count: number;
+}
+
+export interface ManuscriptPage {
+  manuscript_slug: string;
+  title: string;
+  page_id: string | null;
+  anchor_ref: string | null;
+  matched_refs: string[];
+  matched_ref_count: number;
+  image_url: string | null;
+  thumbnail_url: string | null;
+}
+
 export interface TextVersion {
   language: Lang;
   version_title: string;
@@ -423,7 +444,7 @@ export class SefariaClient {
       source_sheets: (r.sheets ?? []).length,
       manuscripts: (r.manuscripts ?? []).length,
       media: (r.media ?? []).length,
-      tip: "Use get_connections with `category` (e.g. Commentary, Midrash, Halakhah) to read them and get_topic with a topic slug for background.",
+      tip: "Use get_connections with `category` (e.g. Commentary, Midrash, Halakhah) to read them and get_topic with a topic slug for background. Use get_manuscripts to view manuscript pages.",
     };
   }
 
@@ -705,6 +726,113 @@ export class SefariaClient {
       sources,
       url: `https://www.sefaria.org/sheets/${id}`,
       attribution: ATTRIBUTION,
+    };
+  }
+
+  /** Digitized manuscript pages and early printed editions for a reference. */
+  async getManuscripts(args: { ref: string; manuscript?: string; limit?: number; offset?: number }) {
+    const limit = args.limit ?? 10;
+    const offset = args.offset ?? 0;
+    let ref = args.ref.trim();
+    if (!ref) throw new SefariaApiError("A reference is required, e.g. 'Genesis 1:1'.", 400);
+    const fetchPages = (r: string) => this.get(`/manuscripts/${refPath(r)}`, this.referenceTtlMs);
+    let r = await fetchPages(ref);
+    if (r && !Array.isArray(r) && typeof r.error === "string") {
+      const originalError: string = r.error;
+      // The manuscripts endpoint is case-sensitive; fall back to Sefaria's name service.
+      if (/unrecognized reference/i.test(originalError)) {
+        const resolved = await this.resolveReference(ref, 1);
+        if (resolved.is_ref && typeof resolved.ref === "string" && resolved.ref !== ref) {
+          ref = resolved.ref;
+          r = await fetchPages(ref);
+        }
+      }
+      if (!Array.isArray(r)) {
+        const error = typeof r?.error === "string" ? r.error : originalError;
+        throw new SefariaApiError(`${error}: '${args.ref}'. Use resolve_reference to find a canonical reference.`, 404);
+      }
+    }
+    if (!Array.isArray(r)) throw new SefariaApiError("Unexpected response from Sefaria");
+
+    const url = (v: unknown): string | null => {
+      if (typeof v !== "string" || !v.trim()) return null;
+      try {
+        const u = new URL(v.trim());
+        return u.protocol === "https:" || u.protocol === "http:" ? v.trim() : null;
+      } catch {
+        return null;
+      }
+    };
+    const clean = (v: unknown): string | null => (typeof v === "string" && v.trim() ? clip(stripHtml(v), 800) : null);
+
+    const manuscripts = new Map<string, Manuscript>();
+    const allPages: ManuscriptPage[] = [];
+    const seen = new Set<string>();
+    for (const p of r as Json[]) {
+      if (!p || typeof p !== "object") continue;
+      const m = p.manuscript ?? {};
+      const slug = tidy(p.manuscript_slug) ?? tidy(m.slug);
+      if (!slug) continue;
+      const title = tidy(m.title) ?? slug;
+      if (!manuscripts.has(slug)) {
+        manuscripts.set(slug, {
+          slug,
+          title,
+          he_title: tidy(m.he_title),
+          description: clean(m.description),
+          he_description: clean(m.he_description),
+          source_url: url(m.source),
+          page_count: 0,
+        });
+      }
+      const pageId = tidy(p.page_id);
+      const anchor = tidy(p.anchorRef);
+      const image = url(p.image_url);
+      const key = JSON.stringify([slug, pageId, image]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const matched = [...new Set(((Array.isArray(p.anchorRefExpanded) ? p.anchorRefExpanded : []) as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0))];
+      manuscripts.get(slug)!.page_count++;
+      allPages.push({
+        manuscript_slug: slug,
+        title,
+        page_id: pageId,
+        anchor_ref: anchor,
+        matched_refs: matched.slice(0, 20),
+        matched_ref_count: matched.length,
+        image_url: image,
+        thumbnail_url: url(p.thumbnail_url),
+      });
+    }
+
+    const filter = args.manuscript?.trim().toLowerCase() || null;
+    const available = [...manuscripts.values()].filter((m) => m.page_count > 0);
+    const selected = new Set(
+      available
+        .filter((m) => !filter || [m.slug, m.title, m.he_title ?? ""].some((v) => v.toLowerCase().includes(filter)))
+        .map((m) => m.slug),
+    );
+    const matching = allPages.filter((p) => selected.has(p.manuscript_slug));
+    const pages = matching.slice(offset, offset + limit);
+    return {
+      ref,
+      manuscript: args.manuscript?.trim() || null,
+      // Always list every manuscript so a failed filter still shows the available choices.
+      manuscripts: available,
+      total: matching.length,
+      offset,
+      returned: pages.length,
+      has_more: offset + pages.length < matching.length,
+      pages,
+      note:
+        allPages.length === 0
+          ? "Sefaria has no digitized manuscript pages for this reference."
+          : matching.length === 0
+            ? `No manuscript matches '${args.manuscript}'. Available manuscripts: ${available.map((m) => m.title).join("; ")}.`
+            : undefined,
+      tip: "Open image_url or thumbnail_url to view a page; use get_text with the reference to read the digital text. These pages also include early printed editions.",
+      attribution:
+        "Source: Sefaria (https://www.sefaria.org). Manuscript images belong to their holding institutions; see each manuscript's source_url and description for attribution.",
     };
   }
 }

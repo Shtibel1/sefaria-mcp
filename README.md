@@ -40,6 +40,7 @@ Part of a small family of Israeli MCP servers: [knesset-mcp](https://github.com/
 | `search_sheets` | Full-text search across Sefaria's community-curated source sheets (study guides, parasha sheets, essays and thematic collections) with highlighted snippets. |
 | `get_related_sheets` | Public source sheets linked to a reference, sorted by relevance or view count. |
 | `get_sheet` | Read a source sheet by numeric ID: metadata, topics, included references and cleaned source items (cited texts, bilingual excerpts, essays, comments, media) clipped to `max_chars`. |
+| `get_manuscripts` | Digitized manuscript pages and early printed editions for a reference (Leningrad Codex, Kaufmann, Munich 95, Vilna printings…): bilingual manuscript details, source institution, full-size and thumbnail image links, and the passages on each page. Filter with `manuscript` (English or Hebrew) and page through results. |
 
 ### Resources
 
@@ -51,6 +52,7 @@ Part of a small family of Israeli MCP servers: [knesset-mcp](https://github.com/
 | `sefaria://book/{title}` | A book's metadata and structure (same as `get_book_info`) |
 | `sefaria://topic/{slug}` | A topic page (same as `get_topic`) |
 | `sefaria://sheet/{id}` | A source sheet by numeric ID (same as `get_sheet`) |
+| `sefaria://manuscripts/{ref}` | Digitized manuscript pages by URL-encoded reference (same as `get_manuscripts`) |
 
 ### Prompts
 
@@ -110,7 +112,7 @@ Then ask your agent things like:
 ```bash
 npx -y github:Shtibel1/sefaria-mcp --http --port 3000
 # → sefaria-mcp listening on http://127.0.0.1:3000/mcp
-curl http://127.0.0.1:3000/healthz   # {"status":"ok","name":"sefaria-mcp","version":"0.3.0"}
+curl http://127.0.0.1:3000/healthz   # {"status":"ok","name":"sefaria-mcp","version":"0.4.0"}
 ```
 
 ```json
@@ -188,7 +190,7 @@ const hits = await sefaria.searchTexts({ query: "ואהבת לרעך כמוך", 
 flowchart LR
   C["MCP client<br/>(Claude Desktop, Cursor, agents)"] -- stdio --> CLI[cli.ts]
   R["Remote agents"] -- "POST /mcp" --> H["http.ts<br/>stateless Streamable HTTP<br/>origin check · /healthz"]
-  CLI --> S["server.ts<br/>15 tools · 2 resources + 4 templates<br/>zod schemas · isError results"]
+  CLI --> S["server.ts<br/>16 tools · 2 resources + 5 templates<br/>zod schemas · isError results"]
   CLI -- "--http" --> H
   H -- "new server per request<br/>shared SefariaClient" --> S
   S --> K
@@ -199,7 +201,7 @@ flowchart LR
     K --> CACHE
     K --> TX
   end
-  K -- "HTTPS · JSON" --> API["sefaria.org/api<br/>/v3/texts · /search-wrapper · /links · /related · /sheets ·<br/>/index · /v2/index · /v2/topics · /calendars · /words · /name"]
+  K -- "HTTPS · JSON" --> API["sefaria.org/api<br/>/v3/texts · /search-wrapper · /links · /related · /sheets ·<br/>/index · /manuscripts · /v2/index · /v2/topics · /calendars · /words · /name"]
   APP["Your TS app"] -- import --> L
 ```
 
@@ -213,6 +215,7 @@ flowchart LR
 | Search | `POST /search-wrapper` with `field` = `naive_lemmatizer` or `exact`, `filters` + `filter_fields: ["path"]` for categories |
 | Books and library | `/v2/index/{title}` for metadata, `/index` (the full table of contents) walked locally for `browse_library` |
 | Connections | `/links/{ref}?with_text=1` filtered by category/book; `/related/{ref}` aggregated for the summary |
+| Manuscripts | `/manuscripts/{ref}`; grouped by manuscript, filtered and paged locally (retrying through `/name` for unrecognized lowercase references) |
 | Calendar | `/calendars?diaspora=0\|1&year&month&day&timezone=Asia/Jerusalem` |
 | Topics and words | `/name/{q}` (type Topic), `/v2/topics/{slug}`, `/words/{word}` |
 | Source sheets | `POST /search-wrapper` (`type: "sheet"`, `field: "content"`), `/related/{ref}`, `/sheets/{id}` |
@@ -242,7 +245,7 @@ scripts/
 test/
   scenarios.mjs    the live calls whose responses are recorded (shared by the recorder and the tests)
   fixtures/        real Sefaria API responses recorded on 2026-12-11
-  *.test.ts        77 vitest tests; fetch replays the fixtures, so CI never hits the network
+  *.test.ts        85 vitest tests; fetch replays the fixtures, so CI never hits the network
 ```
 
 ## Development
@@ -262,6 +265,7 @@ This is an unofficial client with no affiliation with Sefaria. All content comes
 ## Roadmap
 
 - [ ] Publish to npm so `npx sefaria-mcp` works without the GitHub shorthand
+- [x] Manuscript pages (`get_manuscripts`, `sefaria://manuscripts/{ref}`) (v0.4.0)
 - [x] Source sheets (`search_sheets`, `get_related_sheets`, `get_sheet`, `sefaria://sheet/{id}`) (v0.3.0)
 - [ ] Hebrew text normalisation helpers (strip niqqud/teamim for matching, gematria for chapter numbers)
 - [x] MCP prompts for passage study, the daily learning cycles, topics and word studies, with argument completion (v0.2.0)

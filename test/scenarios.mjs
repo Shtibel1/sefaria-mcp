@@ -35,6 +35,11 @@ export const SCENARIOS = {
     { name: "sheets-related", run: (c) => c.getRelatedSheets({ ref: "Pirkei Avot 1:14", limit: 3 }) },
     { name: "sheet-get", run: (c) => c.getSheet({ id: 434545, max_chars: 1500, max_sources: 8 }) },
     { name: "sheet-missing", run: (c) => c.getSheet({ id: 999999999 }).catch((e) => ({ error: e.message })) },
+    { name: "manuscripts-chapter", run: (c) => c.getManuscripts({ ref: "Pirkei Avot 1" }) },
+    { name: "manuscripts-talmud", run: (c) => c.getManuscripts({ ref: "Shabbat 21b" }) },
+    { name: "manuscripts-lowercase", run: (c) => c.getManuscripts({ ref: "pirkei avot 1:14" }) },
+    { name: "manuscripts-none", run: (c) => c.getManuscripts({ ref: "Mishneh Torah, Foundations of the Torah 1:1" }) },
+    { name: "manuscripts-bad", run: (c) => c.getManuscripts({ ref: "zzz nonsense" }).catch((e) => ({ error: e.message })) },
   ],
 };
 

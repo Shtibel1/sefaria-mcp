@@ -254,6 +254,29 @@ export function createServer(options: SefariaClientOptions | SefariaClient = {})
     safe((a: { id: number; max_chars?: number; max_sources?: number }) => sefaria.getSheet(a)),
   );
 
+  server.registerTool(
+    "get_manuscripts",
+    {
+      title: "Get manuscript pages",
+      description:
+        "Find digitized manuscript pages and early printed editions (Leningrad Codex, Kaufmann Manuscript, Munich 95, Vilna printings…) for a reference. Returns each manuscript's English and Hebrew title, description and source institution, plus pageable full-size and thumbnail image links and the passages on each page. Filter by manuscript name in English or Hebrew.",
+      inputSchema: {
+        ref,
+        manuscript: z.string().trim().min(1).max(200).optional().describe("Only pages of manuscripts whose slug, English title or Hebrew title contains this text, e.g. 'Kaufmann', 'Leningrad', 'מינכן'"),
+        limit: limit(10, 50),
+        offset,
+      },
+    },
+    safe((a: { ref: string; manuscript?: string; limit?: number; offset?: number }) => sefaria.getManuscripts(a)),
+  );
+
+  server.registerResource(
+    "manuscripts",
+    new ResourceTemplate("sefaria://manuscripts/{ref}", { list: undefined }),
+    { title: "Manuscript pages", description: "Digitized manuscript pages by (URL-encoded) reference (same as get_manuscripts).", mimeType: "application/json" },
+    async (uri, { ref: r }) => resource(uri, await sefaria.getManuscripts({ ref: idParam(r) })),
+  );
+
   server.registerResource(
     "text",
     new ResourceTemplate("sefaria://text/{ref}", { list: undefined }),
